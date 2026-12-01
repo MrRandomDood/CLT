@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en-us">
+  <head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, height=device-height, initial-scale=1.0, user-scalable=no, shrink-to-fit=yes">
+    <title>Complex Legal Tools Project</title>
+    <link rel="shortcut icon" href="TemplateData/favicon.ico">
+    <style>
+      /* The game is a portrait phone layout. Rather than the stock 960x600 desktop box,
+         the canvas is letterboxed to a portrait aspect and centred, so a browser window of
+         any shape shows the whole UI instead of cropping or stretching it.
+
+         The aspect is the one the UI is actually authored against: the canvases reference
+         1440x3120, which is 19.5:9, so upright that is 9 wide by 19.5 tall. Nothing is
+         scaled to fit a box it was not drawn for. */
+      :root { --game-aspect-w: 9; --game-aspect-h: 19.5; }
+
+      html, body {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background: #231F20;
+        overflow: hidden;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        color: #EDEAE6;
+      }
+
+      #unity-container {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      #unity-canvas {
+        display: block;
+        width: min(100vw, calc(100vh * var(--game-aspect-w) / var(--game-aspect-h)));
+        height: min(100vh, calc(100vw * var(--game-aspect-h) / var(--game-aspect-w)));
+        background: #231F20;
+        outline: none;
+        touch-action: none;
+      }
+
+      #unity-loading-bar {
+        position: fixed;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        display: none;
+        width: min(70vw, 320px);
+        text-align: center;
+      }
+
+      #unity-logo {
+        height: 64px;
+        background: url('TemplateData/unity-logo-dark.png') center / contain no-repeat;
+        margin-bottom: 18px;
+      }
+
+      #unity-progress-bar-empty {
+        height: 6px;
+        border-radius: 3px;
+        background: rgba(237, 234, 230, 0.18);
+        overflow: hidden;
+      }
+
+      #unity-progress-bar-full {
+        height: 100%;
+        width: 0%;
+        border-radius: 3px;
+        background: #EDEAE6;
+        transition: width 0.15s linear;
+      }
+
+      #unity-loading-text {
+        margin-top: 14px;
+        font-size: 13px;
+        letter-spacing: 0.06em;
+        opacity: 0.75;
+      }
+
+      #unity-warning {
+        position: fixed;
+        left: 50%;
+        top: 16px;
+        transform: translate(-50%, 0);
+        z-index: 10;
+        max-width: min(90vw, 640px);
+        font-size: 14px;
+      }
+
+      #unity-warning > div {
+        margin-bottom: 8px;
+        border-radius: 4px;
+        color: #14131A;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #unity-progress-bar-full { transition: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="unity-container">
+      <canvas id="unity-canvas" tabindex="-1"></canvas>
+    </div>
+
+    <div id="unity-loading-bar">
+      <div id="unity-logo"></div>
+      <div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div>
+      <div id="unity-loading-text">Loading&hellip;</div>
+    </div>
+
+    <div id="unity-warning"></div>
+
+    <script>
+      var canvas = document.querySelector("#unity-canvas");
+      var loadingBar = document.querySelector("#unity-loading-bar");
+      var progressBar = document.querySelector("#unity-progress-bar-full");
+      var loadingText = document.querySelector("#unity-loading-text");
+
+      function unityShowBanner(msg, type) {
+        var warningBanner = document.querySelector("#unity-warning");
+        function updateBannerVisibility() {
+          warningBanner.style.display = warningBanner.children.length ? 'block' : 'none';
+        }
+        var div = document.createElement('div');
+        div.innerHTML = msg;
+        warningBanner.appendChild(div);
+        if (type == 'error') {
+          div.style = 'background: #E5484D; padding: 10px;';
+        } else {
+          if (type == 'warning') div.style = 'background: #F5D90A; padding: 10px;';
+          setTimeout(function () {
+            warningBanner.removeChild(div);
+            updateBannerVisibility();
+          }, 5000);
+        }
+        updateBannerVisibility();
+      }
+
+      var buildUrl = "Build";
+      var loaderUrl = buildUrl + "/WebNoTree.loader.js";
+
+      var config = {
+        arguments: [],
+        dataUrl: buildUrl + "/WebNoTree.data.unityweb",
+        frameworkUrl: buildUrl + "/WebNoTree.framework.js.unityweb",
+        codeUrl: buildUrl + "/WebNoTree.wasm.unityweb",
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: "Kurkisoft",
+        productName: "Complex Legal Tools Project",
+        productVersion: "1.0.5.testing",
+        showBanner: unityShowBanner,
+
+        // Saved games live under Application.persistentDataPath, which on the Web player is
+        // an in-memory filesystem that is thrown away when the tab closes unless it is synced
+        // to IndexedDB. Unity leaves that sync off by default. With it off, every save this
+        // game writes is lost on reload. Leave this true.
+        autoSyncPersistentDataPath: true,
+      };
+
+      loadingBar.style.display = "block";
+
+      var script = document.createElement("script");
+      script.src = loaderUrl;
+
+      script.onload = () => {
+        createUnityInstance(canvas, config, (progress) => {
+          progressBar.style.width = 100 * progress + "%";
+        }).then((unityInstance) => {
+          loadingBar.style.display = "none";
+          window.unityInstance = unityInstance;
+        }).catch((message) => {
+          loadingText.textContent = "Could not start the game.";
+          unityShowBanner(message, 'error');
+        });
+      };
+
+      script.onerror = () => {
+        loadingText.textContent = "Could not load the game files.";
+      };
+
+      document.body.appendChild(script);
+    </script>
+  </body>
+</html>
